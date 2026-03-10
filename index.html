@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>F1 Live Telemetrie</title>
+
+<link href="https://fonts.cdnfonts.com/css/formula1-display" rel="stylesheet">
+
+<style>
+body{
+    margin:0;
+    background:#0a0a0a;
+    color:white;
+    font-family:'Formula1 Display',sans-serif;
+}
+
+header{
+    background:#e10600;
+    padding:20px;
+    text-align:center;
+    font-size:32px;
+    letter-spacing:2px;
+}
+
+.container{
+    padding:20px;
+}
+
+.card{
+    background:#111;
+    border:1px solid #222;
+    border-radius:10px;
+    padding:20px;
+    margin-bottom:20px;
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+    gap:20px;
+}
+
+.value{
+    font-size:36px;
+    color:#e10600;
+}
+
+label{
+    color:#aaa;
+    font-size:14px;
+}
+
+select{
+    background:#000;
+    color:white;
+    border:1px solid #444;
+    padding:10px;
+    font-family:'Formula1 Display',sans-serif;
+}
+
+footer{
+    text-align:center;
+    padding:15px;
+    color:#666;
+}
+</style>
+</head>
+
+<body>
+
+<header>F1 LIVE TELEMETRIE</header>
+
+<div class="container">
+
+<div class="card">
+<label>Fahrer auswählen</label>
+<br><br>
+<select id="driverSelect"></select>
+</div>
+
+<div class="grid">
+
+<div class="card">
+<label>Geschwindigkeit</label>
+<div class="value" id="speed">0 km/h</div>
+</div>
+
+<div class="card">
+<label>Gang</label>
+<div class="value" id="gear">-</div>
+</div>
+
+<div class="card">
+<label>RPM</label>
+<div class="value" id="rpm">0</div>
+</div>
+
+<div class="card">
+<label>DRS</label>
+<div class="value" id="drs">OFF</div>
+</div>
+
+</div>
+
+</div>
+
+<footer>Live Daten über OpenF1 API</footer>
+
+<script>
+
+let drivers = []
+let selectedDriver = null
+
+async function loadDrivers(){
+
+    const res = await fetch("https://api.openf1.org/v1/drivers?session_key=latest")
+    drivers = await res.json()
+
+    const select = document.getElementById("driverSelect")
+
+    drivers.forEach(driver=>{
+        const option = document.createElement("option")
+        option.value = driver.driver_number
+        option.textContent = driver.full_name + " #" + driver.driver_number
+        select.appendChild(option)
+    })
+
+    selectedDriver = drivers[0].driver_number
+}
+
+document.getElementById("driverSelect").addEventListener("change",e=>{
+    selectedDriver = e.target.value
+})
+
+async function updateTelemetry(){
+
+    if(!selectedDriver) return
+
+    const url = `https://api.openf1.org/v1/car_data?driver_number=${selectedDriver}&session_key=latest`
+
+    const res = await fetch(url)
+    const data = await res.json()
+
+    if(data.length === 0) return
+
+    const last = data[data.length-1]
+
+    document.getElementById("speed").innerText = last.speed + " km/h"
+    document.getElementById("gear").innerText = last.n_gear
+    document.getElementById("rpm").innerText = last.rpm
+    document.getElementById("drs").innerText = last.drs ? "ON" : "OFF"
+
+}
+
+loadDrivers()
+
+setInterval(updateTelemetry,2000)
+
+</script>
+
+</body>
+</html>
