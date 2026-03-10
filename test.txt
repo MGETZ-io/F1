@@ -1,0 +1,115 @@
+sudo apt update
+sudo apt install apache2 php libapache2-mod-php php-sqlite3 -y
+
+sudo rm /var/www/html/index.html
+sudo chown -R $USER:$USER /var/www/html
+
+nano /var/www/html/index.php
+
+<?php
+$db = new PDO('sqlite:/var/www/html/mensa.db');
+$data = $db->query("SELECT * FROM info WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
+
+$jetzt = new DateTime();
+$stunde_minute = $jetzt->format('H:i');
+
+function istPause($zeit) {
+    $pausen = [['09:30', '09:50'], ['11:20', '11:45'], ['13:15', '14:00']];
+    foreach ($pausen as $p) {
+        if ($zeit >= $p[0] && $zeit <= $p[1]) return true;
+    }
+    return false;
+}
+$status_offen = istPause($stunde_minute);
+?>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <link href="https://fonts.cdnfonts.com/css/formula1-display" rel="stylesheet">
+    <style>
+        :root { --f1-red: #E10600; --f1-black: #15151e; }
+        body { background: var(--f1-black); color: white; font-family: 'Formula1 Display Bold', sans-serif; margin: 0; overflow: hidden; border-top: 8px solid var(--f1-red); }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 20px 50px; background: rgba(255,255,255,0.03); }
+        .logo { height: 60px; filter: brightness(0) invert(1); }
+        .main-container { height: 75vh; display: flex; align-items: center; justify-content: center; padding: 0 50px; }
+        .slide { display: none; width: 100%; animation: slideIn 0.5s ease-out; }
+        .active { display: block; }
+        .label { color: var(--f1-red); text-transform: uppercase; font-size: 1.5rem; }
+        .content { font-size: 5rem; text-transform: uppercase; line-height: 1.1; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+    </style>
+</head>
+<body>
+<div class="header">
+    <img src="https://www.fvst-nms.de/wp-content/uploads/2021/04/FvS_Logo_weiss.png" class="logo">
+    <div style="font-size: 1.5rem;"><?php echo date('H:i'); ?> | TRACK STATUS: <?php echo $status_offen ? 'GREEN' : 'RED'; ?></div>
+</div>
+<div class="main-container">
+    <?php if (!$status_offen): ?>
+        <div class="active">
+            <div class="label">Boxengasse Geschlossen</div>
+            <div class="content">Unterricht läuft</div>
+            <div style="font-size: 2rem; color: #666;">Komm zur Pause wieder!</div>
+        </div>
+    <?php else: ?>
+        <div class="slide active">
+            <div class="label">Heutiges Menü</div>
+            <div class="content"><?php echo $data['gericht']; ?></div>
+            <div style="font-size: 2rem; color: var(--f1-red);"><?php echo $data['preis']; ?></div>
+        </div>
+        <?php if (!empty($data['angebot'])): ?>
+        <div class="slide">
+            <div class="label">Sonderangebot</div>
+            <div class="content"><?php echo $data['angebot']; ?></div>
+        </div>
+        <?php endif; ?>
+        <div class="slide">
+            <div class="label">Öffnungszeiten</div>
+            <div class="content">Bis <?php echo $data['schlusszeit']; ?> Uhr</div>
+        </div>
+    <?php endif; ?>
+</div>
+<script>
+    let current = 0;
+    const slides = document.querySelectorAll('.slide');
+    if (slides.length > 0) {
+        setInterval(() => {
+            slides[current].classList.remove('active');
+            current = (current + 1) % slides.length;
+            slides[current].classList.add('active');
+        }, 6000);
+    }
+    setTimeout(() => { location.reload(); }, 60000);
+</script>
+</body>
+</html>
+
+nano /var/www/html/admin.php
+<?php
+$db = new PDO('sqlite:/var/www/html/mensa.db');
+$db->exec("CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY, gericht TEXT, preis TEXT, status TEXT, schlusszeit TIME, angebot TEXT)");
+$check = $db->query("SELECT COUNT(*) FROM info")->fetchColumn();
+if ($check == 0) $db->exec("INSERT INTO info (gericht, preis, status, schlusszeit, angebot) VALUES ('Laden...', '0.00€', 'Offen', '14:00', '')");
+
+if (isset($_POST['save'])) {
+    $stmt = $db->prepare("UPDATE info SET gericht=?, preis=?, status=?, schlusszeit=?, angebot=? WHERE id=1");
+    $stmt->execute([$_POST['g'], $_POST['p'], $_POST['s'], $_POST['t'], $_POST['a']]);
+    echo "<b style='color:white'>Gespeichert!</b>";
+}
+$d = $db->query("SELECT * FROM info WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
+?>
+<body style="background:#15151e; color:white; font-family:sans-serif; padding:50px;">
+    <form method="post" style="max-width:400px; margin:auto; background:#1f1f27; padding:20px; border-radius:10px;">
+        <h2>Rennleitung</h2>
+        Gericht: <input type="text" name="g" value="<?php echo $d['gericht']; ?>" style="width:100%; margin-bottom:10px;">
+        Preis: <input type="text" name="p" value="<?php echo $d['preis']; ?>" style="width:100%; margin-bottom:10px;">
+        Status: <input type="text" name="s" value="<?php echo $d['status']; ?>" style="width:100%; margin-bottom:10px;">
+        Schluss: <input type="time" name="t" value="<?php echo $d['schlusszeit']; ?>" style="width:100%; margin-bottom:10px;">
+        Angebot: <input type="text" name="a" value="<?php echo $d['angebot']; ?>" style="width:100%; margin-bottom:10px;">
+        <button name="save" style="width:100%; padding:10px; background:#E10600; color:white; border:none; font-weight:bold;">UPDATE</button>
+    </form>
+</body>
+
+sudo chown www-data:www-data /var/www/html/
+sudo chmod 777 /var/www/html/
